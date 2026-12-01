@@ -1,0 +1,19 @@
+# Local test stack: SeaweedFS as S3 (no auth configured, so any key works) + imagegate.
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.55
+    command: server -s3 -dir=/data -volume.max=50
+    ports:
+      - "8333:8333"
+
+  imagegate:
+    build: .
+    depends_on: [seaweedfs]
+    ports:
+      - "8080:8080"
+    environment:
+      X_S3_KEY: any
+      X_S3_SECRET: any
+    volumes:
+      - ./config.compose.yaml:/etc/imagegate/config.yaml:ro
+      - ./data:/data

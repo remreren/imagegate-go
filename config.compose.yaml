@@ -1,0 +1,47 @@
+listen: ":8080"
+imgproxy_listen: ""                 # e.g. ":8081" to expose imgproxy's own API (uncached)
+
+storages:
+  x-originals:
+    type: s3
+    bucket: bucket1
+    region: eu-central-1
+    endpoint: "http://seaweedfs:8333"
+    access_key: "${X_S3_KEY}"
+    secret_key: "${X_S3_SECRET}"
+    path_style: true
+  x-variants:
+    type: fs
+    root: /data/x-variants
+  y-originals:
+    type: fs
+    root: /data/y-originals
+  y-variants:
+    type: s3
+    bucket: variants
+    prefix: yapp
+    region: eu-central-1
+    endpoint: "http://seaweedfs:8333"
+    access_key: "${X_S3_KEY}"
+    secret_key: "${X_S3_SECRET}"
+    path_style: true
+
+# Preset values are imgproxy processing options: https://docs.imgproxy.net/usage/processing
+presets:
+  large: "rs:fit:1600:1600/q:80"
+  small: "rs:fit:320:320/q:75/f:webp"
+
+pipelines:
+  xapp:
+    source: x-originals
+    destination: x-variants          # optional; omitted = no caching
+    presets: [large, small]          # optional; omitted = all presets
+    hosts: [storage.xapp.com]        # optional; enables /<preset>/<key> on these hosts
+    cache_control: "public, max-age=31536000, immutable"   # optional, this is the default
+  yapp:
+    source: y-originals
+    destination: y-variants
+    hosts: [storage.yapp.com]
+  ypreview:                          # same originals, no caching, path form only
+    source: y-originals
+    presets: [small]

@@ -1,0 +1,8 @@
+.git
+.superpowers
+data
+imagegate
+config.local.yaml
+third_party/imgproxy/testdata
+third_party/imgproxy/integration_test
+third_party/imgproxy/.git
