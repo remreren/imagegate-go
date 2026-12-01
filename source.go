@@ -4,7 +4,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 )
@@ -12,13 +11,10 @@ import (
 // SourceScheme is the URL scheme imgproxy uses to read originals through our stores.
 const SourceScheme = "src"
 
-// SourceURL builds src://<storage>/<key>, escaping each key segment.
+// SourceURL builds src://<storage>/<key> with the key left raw: imgproxy escapes
+// %, ? and # in non-HTTP source URLs itself before parsing them.
 func SourceURL(storage, key string) string {
-	segs := strings.Split(key, "/")
-	for i, s := range segs {
-		segs[i] = url.PathEscape(s)
-	}
-	return SourceScheme + "://" + storage + "/" + strings.Join(segs, "/")
+	return SourceScheme + "://" + storage + "/" + key
 }
 
 // SourceTransport serves src:// requests from the named stores.

@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"testing"
+
+	"github.com/imgproxy/imgproxy/v4/fetcher/transport"
 )
 
 type errStore struct{}
@@ -24,7 +26,8 @@ func newSourceTransport(t *testing.T) *SourceTransport {
 
 func roundTrip(t *testing.T, tr *SourceTransport, url string) *http.Response {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	// imgproxy escapes non-HTTP source URLs this way before building the request.
+	req, err := http.NewRequest(http.MethodGet, transport.EscapeURL(url), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
