@@ -43,6 +43,10 @@ func NewEngine(ctx context.Context, stores map[string]Store) (*Engine, error) {
 		imgproxy.Shutdown()
 		return nil, err
 	}
+	// A fallback image must keep the real error status (e.g. 404): with a 200 it
+	// would be cached as the variant forever. 0 = use the original status.
+	cfg.Handlers.Processing.FallbackImageHTTPCode = 0
+
 	instance, err := imgproxy.New(ctx, cfg)
 	if err != nil {
 		imgproxy.Shutdown()

@@ -49,6 +49,10 @@ Logs are JSON. imgproxy's are too, unless `IMGPROXY_LOG_FORMAT` says otherwise.
   file. Set the format in the preset.
 - Changing a preset doesn't touch stored variants. Delete `<preset>/` in the destination, or use a new
   preset name.
+- A configured imgproxy fallback image (`IMGPROXY_FALLBACK_IMAGE_*`) is always served with the
+  real error status (e.g. 404), so it's never cached. `IMGPROXY_FALLBACK_IMAGE_HTTP_CODE` is ignored.
+- Destination reads time out after 3 s (treated as a miss) and writes after 30 s (logged), so a
+  stuck S3 slows a request down but never blocks it.
 - v1 storages: fs and S3. Azure Blob would be another `Store` implementation.
 
 ## Development

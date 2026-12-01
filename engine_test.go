@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"image"
 	"image/color"
@@ -27,6 +28,8 @@ func TestMain(m *testing.M) {
 func runEngineTests(m *testing.M) int {
 	os.Setenv("IMGPROXY_KEY", "736563726574")
 	os.Setenv("IMGPROXY_SALT", "68656c6c6f")
+	// A fallback image must never turn a missing original into a cacheable 200.
+	os.Setenv("IMGPROXY_FALLBACK_IMAGE_DATA", base64.StdEncoding.EncodeToString(testPNG(10, 10)))
 
 	dir, err := os.MkdirTemp("", "imagegate-engine")
 	if err != nil {

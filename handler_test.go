@@ -284,3 +284,33 @@ func TestHealthz(t *testing.T) {
 		}
 	}
 }
+
+// hangStore never answers until the caller's context ends (a stuck S3).
+type hangStore struct{}
+
+func (hangStore) Get(ctx context.Context, _ string) (*Object, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func (hangStore) Put(ctx context.Context, _ string, _ []byte, _ string) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestHangingDestination(t *testing.T) {
+	e := newHandlerEnv(t, hangStore{})
+	h := e.h.(*handler)
+	h.getTimeout, h.putTimeout = 100*time.Millisecond, 100*time.Millisecond
+
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- e.do("GET", "localhost", "/xapp/large/x.png") }()
+	select {
+	case rec := <-done:
+		if rec.Code != 200 || rec.Body.String() != "v" || rec.Header().Get("X-Cache") != "MISS" {
+			t.Fatalf("status=%d body=%q x-cache=%q", rec.Code, rec.Body.String(), rec.Header().Get("X-Cache"))
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("request blocked on a hanging destination")
+	}
+}
