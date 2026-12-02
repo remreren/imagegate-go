@@ -6,4 +6,4 @@ if [ ! -f "$IMAGEGATE_CONFIG" ]; then
   exit 1
 fi
 
-exec imagegate "$@"
+exec imagegate serve "$@"
