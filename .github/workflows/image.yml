@@ -72,8 +72,8 @@ jobs:
           check webp/photo.jpg "200 image/webp HIT"
           check avif/pic.png "200 image/avif MISS"
           check png/logo.svg "200 image/png MISS"
-          check webp/missing.jpg "404  "
-          docker logs ig 2>&1 | tail -5
+          check webp/missing.jpg "404 text/plain "
+          if [ $fail -ne 0 ]; then docker logs ig 2>&1 | grep -v '"level":"INFO"'; fi
           {
             echo "image size: $(docker image inspect imagegate:ci --format '{{.Size}}' | numfmt --to=iec)"
             echo "libvips: $(docker run --rm --entrypoint sh imagegate:ci -c 'ls /usr/lib/x86_64-linux-gnu/ | grep libvips.so.4')"

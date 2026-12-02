@@ -20,6 +20,11 @@ FROM debian:trixie-slim
 RUN apt-get update \
   && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libvips42t64 \
+    # Debian ships libheif's codecs as plugins: AVIF encode/decode, HEIC encode/decode
+    libheif-plugin-aomenc \
+    libheif-plugin-dav1d \
+    libheif-plugin-x265 \
+    libheif-plugin-libde265 \
     ca-certificates \
     fonts-dejavu-core \
     media-types \
