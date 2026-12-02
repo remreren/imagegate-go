@@ -1,0 +1,75 @@
+# Trial: build on imgproxy-base (precompiled libvips), bundle binary + libs,
+# then prove the bundle runs on clean distros. Reports timings and sizes.
+name: try-bundle
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ghcr.io/imgproxy/imgproxy-base:v4.1.15
+    defaults:
+      run:
+        shell: bash # imgproxy-base sets up pkg-config & co. through BASH_ENV
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Install patchelf
+        run: apt-get update -qq && apt-get install -y -qq patchelf
+
+      - name: Test
+        run: |
+          start=$SECONDS
+          go test ./...
+          echo "TEST_S=$((SECONDS - start))" >> "$GITHUB_ENV"
+
+      - name: Build and bundle
+        run: |
+          start=$SECONDS
+          scripts/bundle.sh
+          echo "BUILD_S=$((SECONDS - start))" >> "$GITHUB_ENV"
+
+      - name: Report
+        run: |
+          {
+            echo "| | |"
+            echo "|---|---|"
+            echo "| go test | ${TEST_S}s |"
+            echo "| build + bundle | ${BUILD_S}s |"
+            echo "| binary | $(du -h dist/imagegate/imagegate | cut -f1) |"
+            echo "| lib/ | $(du -sh dist/imagegate/lib | cut -f1), $(find dist/imagegate/lib -type f | wc -l) files |"
+            echo "| tar.gz | $(du -h dist/imagegate_linux_amd64.tar.gz | cut -f1) |"
+            echo "| system libs needed | $(ldd dist/imagegate/imagegate | grep -v 'dist/imagegate/lib' | awk '{print $1}' | tr '\n' ' ') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          df -h / | tail -1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle
+          path: dist/imagegate_linux_amd64.tar.gz
+
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12-slim", "ubuntu:22.04", "ubuntu:24.04", "fedora:41"]
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+      - name: Install curl
+        run: |
+          command -v curl >/dev/null && exit 0
+          if command -v apt-get >/dev/null; then apt-get update -qq && apt-get install -y -qq curl ca-certificates
+          else dnf install -y -q curl; fi
+      - name: Smoke
+        run: sh scripts/smoke-bundle.sh imagegate_linux_amd64.tar.gz testdata/bundle
