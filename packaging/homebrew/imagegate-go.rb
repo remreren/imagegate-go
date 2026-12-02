@@ -15,6 +15,8 @@ class ImagegateGo < Formula
 
   def install
     ENV["CGO_ENABLED"] = "1"
+    # libvips >= 8.19 is built without its deprecated headers; imgproxy still includes one
+    ENV.append "CGO_CFLAGS", "-I#{buildpath}/packaging/vipscompat"
     system "go", "build", *std_go_args(output: bin/"imagegate", ldflags: "-s -w -X main.version=v#{version}")
   end
 
