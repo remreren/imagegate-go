@@ -1,0 +1,156 @@
+name: release
+
+# Every push to main is a release: vX.Y.Z from the commits since the last tag
+# (feat: minor, fix:/other: patch, "!" major), or the version typed into a manual run.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Custom version, e.g. v1.0.0 or v1.1.0-rc1 (empty: from commits)"
+        required: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # tag, GitHub release, formula commit
+      packages: write
+    steps:
+      - name: Only main releases
+        if: github.ref != 'refs/heads/main'
+        run: echo "::error::run this on main" && exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          v=$(scripts/next-version.sh "$INPUT_VERSION")
+          case "$v" in *-*) pre=true ;; *) pre=false ;; esac
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
+          echo "release: $v (prerelease: $pre)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: imagegate:ci
+          build-args: VERSION=${{ steps.version.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test
+        run: |
+          mkdir -p /tmp/smoke/var && chmod 777 /tmp/smoke/var
+          cat > /tmp/smoke/config.yaml <<'EOF'
+          storages:
+            src: {type: fs, root: /fixtures}
+            var: {type: fs, root: /var-store}
+          presets:
+            webp: "rs:fit:200:200/f:webp"
+            avif: "rs:fit:200:200/f:avif"
+            png: "rs:fit:200:200/f:png"
+          pipelines:
+            app: {source: src, destination: var}
+          EOF
+          docker run -d --name ig -p 8080:8080 \
+            -v "$PWD/testdata/bundle:/fixtures:ro" \
+            -v /tmp/smoke/var:/var-store \
+            -v /tmp/smoke/config.yaml:/etc/imagegate/config.yaml:ro \
+            imagegate:ci
+          for i in $(seq 1 50); do curl -sf localhost:8080/healthz >/dev/null && break; sleep 0.2; done
+          fail=0
+          check() {
+            got=$(curl -s -o /dev/null -D /tmp/h -w '%{http_code} %{content_type}' "localhost:8080/app/$1")
+            cache=$(tr -d '\r' </tmp/h | awk -F': ' 'tolower($1)=="x-cache"{print $2}')
+            if [ "$got $cache" = "$2" ]; then echo "ok   $1 -> $got $cache"; else echo "FAIL $1 -> $got $cache (want $2)"; fail=1; fi
+          }
+          check webp/photo.jpg "200 image/webp MISS"
+          check webp/photo.jpg "200 image/webp HIT"
+          check avif/pic.png "200 image/avif MISS"
+          check png/logo.svg "200 image/png MISS"
+          check webp/missing.jpg "404 text/plain "
+          if [ $fail -ne 0 ]; then docker logs ig 2>&1 | grep -v '"level":"INFO"'; fi
+          {
+            echo "image size: $(docker image inspect imagegate:ci --format '{{.Size}}' | numfmt --to=iec)"
+            echo "libvips: $(docker run --rm --entrypoint sh imagegate:ci -c 'ls /usr/lib/x86_64-linux-gnu/ | grep libvips.so.4')"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $fail
+
+      - name: Tag
+        env:
+          V: ${{ steps.version.outputs.version }}
+        run: |
+          git tag "$V" "$GITHUB_SHA"
+          git push origin "$V"
+
+      - name: Push image
+        env:
+          V: ${{ steps.version.outputs.version }}
+          PRE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          tags="${V#v} ${GITHUB_SHA::7}"
+          [ "$PRE" = true ] || tags="$tags latest"
+          for t in $tags; do
+            docker tag imagegate:ci "$IMAGE:$t"
+            docker push "$IMAGE:$t"
+          done
+          echo "pushed $IMAGE: $tags" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.version.outputs.version }}
+          PRE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          flags="--generate-notes --verify-tag"
+          [ "$PRE" = true ] && flags="$flags --prerelease"
+          gh release create "$V" --title "$V" $flags
+
+      # The repo is its own tap: brew tap remreren/imagegate-go https://github.com/remreren/imagegate-go
+      # Pushes made with GITHUB_TOKEN don't start workflows, so this commit doesn't release again.
+      - name: Update Homebrew formula
+        if: steps.version.outputs.prerelease == 'false'
+        env:
+          V: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p Formula
+          sed -e '1,2d' -e "s/@VERSION@/$V/" -e "s/@REVISION@/$GITHUB_SHA/" \
+            packaging/homebrew/imagegate-go.rb > Formula/imagegate-go.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/imagegate-go.rb
+          git commit -m "chore(brew): imagegate-go $V"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main

@@ -1,5 +1,5 @@
-# Template for the tap's Formula/imagegate-go.rb. The release workflow fills in
-# @VERSION@ (e.g. v0.3.1) and @REVISION@ (the tagged commit) and pushes it to the tap.
+# Template: the release workflow fills in the tag and its commit, drops these two lines,
+# and commits the result as Formula/imagegate-go.rb (this repo is its own tap).
 class ImagegateGo < Formula
   desc "Image server with presets and a variant cache (imgproxy + libvips)"
   homepage "https://github.com/remreren/imagegate-go"

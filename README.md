@@ -20,6 +20,30 @@ GET localhost:8080/xapp/large/image1.png   (any host: /<pipeline>/<preset>/<key>
 
 `/healthz` answers `ok` on any host.
 
+## Install
+
+Homebrew (macOS/Linux; builds from source against Homebrew's libvips):
+
+```
+brew tap remreren/imagegate-go https://github.com/remreren/imagegate-go
+brew install imagegate-go
+imagegate serve -config config.yaml
+imagegate render -options rs:fit:320:320/f:webp photo.jpg
+```
+
+Docker (linux/amd64): `ghcr.io/remreren/imagegate-go:latest` or `:X.Y.Z`. It runs `imagegate serve`
+with the config at `/etc/imagegate/config.yaml`:
+
+```
+docker run -p 8080:8080 -v ./config.yaml:/etc/imagegate/config.yaml:ro ghcr.io/remreren/imagegate-go:latest
+```
+
+Releases: every push to main tags `vX.Y.Z` from the commit messages since the last tag (`feat:` minor,
+`fix:`/others patch, `!` major). It then pushes the image, creates a GitHub release and commits
+`Formula/imagegate-go.rb`. To choose a version yourself, run the release workflow by hand with
+`version` set, e.g. `gh workflow run release.yml -f version=v1.0.0`. A version with a suffix (`v1.1.0-rc1`)
+is a prerelease: no `latest` tag and no formula update.
+
 ## Config
 
 See [config.example.yaml](config.example.yaml). `${VAR}` is expanded from the environment. Path:
